@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>loudpeek — check your audio levels before you upload</title>
+<meta name="description" content="Drop a WAV, MP3 or OGG and see peak/RMS loudness, clipping, silence gaps and a zoomable waveform. Trim and export the loud part as WAV. Runs fully in your browser, nothing is uploaded.">
+<link rel="stylesheet" href="src/styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171310'/%3E%3Crect x='6' y='13' width='3' height='6' fill='%23f2a33c'/%3E%3Crect x='11' y='9' width='3' height='14' fill='%23f2a33c'/%3E%3Crect x='16' y='5' width='3' height='22' fill='%23e4572e'/%3E%3Crect x='21' y='11' width='3' height='10' fill='%23f2a33c'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="./" aria-label="loudpeek home">
+    <span class="brand-bars" aria-hidden="true"><i></i><i></i><i class="hot"></i><i></i></span>
+    loudpeek
+  </a>
+  <nav>
+    <a href="#tool">Checker</a>
+    <a href="#numbers">The numbers</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://github.com/codewithkrrish/loudpeek">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <p class="kicker">For streamers, editors and anyone who records voice</p>
+    <h1>Is this recording <span class="accent">too quiet</span>,<br>or already clipping?</h1>
+    <p class="lede">Drop the file in. loudpeek shows the waveform, peak and average loudness,
+      every silence gap with timestamps, and whether anything clipped — then exports a trimmed WAV
+      of just the loud part. It all runs in your browser. Nothing is uploaded, ever.</p>
+  </section>
+
+  <section id="tool" class="console" aria-label="Audio checker">
+    <div class="console-head">
+      <span class="lamp" id="lamp" aria-hidden="true"></span>
+      <span id="file-label">No file loaded</span>
+      <span class="console-head-right" id="file-meta"></span>
+    </div>
+
+    <div id="dropzone" class="dropzone" tabindex="0" role="button"
+         aria-label="Drop an audio file here, or press Enter to pick one">
+      <p class="drop-title">Drop a WAV, MP3, OGG or M4A here</p>
+      <p class="drop-sub">or click to pick a file — it never leaves this tab</p>
+      <button type="button" id="demo-btn" class="btn btn-ghost">No file handy? Load the demo recording</button>
+      <input type="file" id="file-input" accept="audio/*,.wav,.mp3,.ogg,.m4a,.flac" hidden>
+    </div>
+
+    <p id="error-box" class="error-box" role="alert" hidden></p>
+
+    <div id="results" hidden>
+      <div class="wave-wrap">
+        <canvas id="wave" height="220" aria-label="Waveform. Drag to select a region, scroll to zoom."></canvas>
+        <div class="wave-tools">
+          <button type="button" id="zoom-out" class="btn btn-small" aria-label="Zoom out">−</button>
+          <button type="button" id="zoom-in" class="btn btn-small" aria-label="Zoom in">+</button>
+          <button type="button" id="zoom-fit" class="btn btn-small">Fit</button>
+          <span class="wave-hint">drag = select &nbsp;·&nbsp; scroll = zoom &nbsp;·&nbsp; click = seek</span>
+        </div>
+      </div>
+
+      <div class="transport">
+        <button type="button" id="play-btn" class="btn btn-play" aria-label="Play or pause">▶ Play</button>
+        <span class="time-readout"><span id="time-now">0:00.0</span> / <span id="time-total">0:00.0</span></span>
+        <span id="selection-label" class="selection-label"></span>
+        <button type="button" id="clear-selection" class="btn btn-small" hidden>Clear selection</button>
+      </div>
+
+      <div id="verdict" class="verdict" role="status"></div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panels">
+        <section class="panel" aria-labelledby="gaps-title">
+          <h2 id="gaps-title">Silence gaps</h2>
+          <label class="slider-row">
+            <span>Silence below <strong id="threshold-value">-45 dBFS</strong></span>
+            <input type="range" id="threshold" min="-70" max="-25" step="1" value="-45">
+          </label>
+          <p id="gaps-summary" class="panel-note"></p>
+          <ul id="gap-list" class="gap-list"></ul>
+        </section>
+
+        <section class="panel" aria-labelledby="export-title">
+          <h2 id="export-title">Export trimmed WAV</h2>
+          <label class="slider-row">
+            <span>Gain on export <strong id="gain-value">0 dB</strong></span>
+            <input type="range" id="gain" min="-12" max="24" step="0.5" value="0">
+          </label>
+          <p id="export-note" class="panel-note"></p>
+          <div class="export-actions">
+            <button type="button" id="export-loud" class="btn btn-primary">Export the loud part</button>
+            <button type="button" id="export-selection" class="btn" disabled>Export selection</button>
+            <button type="button" id="export-all" class="btn">Export whole file</button>
+          </div>
+          <p class="panel-note">16-bit PCM WAV at the original sample rate. If the gain would clip, loudpeek warns you before saving.</p>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section id="numbers" class="prose">
+    <h2>What the numbers actually mean</h2>
+    <div class="number-grid">
+      <article>
+        <h3>Peak</h3>
+        <p>The single loudest sample, in dBFS. 0 dBFS is the ceiling — anything that tries to go
+          past it gets chopped flat, and that is clipping. A peak around -6 to -3 dBFS is a
+          comfortable place for a raw recording.</p>
+      </article>
+      <article>
+        <h3>RMS (average)</h3>
+        <p>Roughly how loud the file feels overall. Voice recordings usually sit somewhere near
+          -20 to -16 dBFS RMS. Much lower and viewers turn you up; much higher and it sounds
+          squashed.</p>
+      </article>
+      <article>
+        <h3>Crest factor</h3>
+        <p>Peak minus RMS — how much punch is left. A big crest factor means quiet body with loud
+          hits; a tiny one means everything is the same loudness, which gets tiring fast.</p>
+      </article>
+      <article>
+        <h3>Silence gaps</h3>
+        <p>Stretches under your chosen threshold, longer than about a third of a second. Dead air
+          at the start is the classic upload killer, so loudpeek lists every gap and lets you
+          click one to hear it.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="faq" class="prose">
+    <h2>Honest answers</h2>
+    <details>
+      <summary>Does my file get uploaded anywhere?</summary>
+      <p>No. Decoding uses the WebAudio API in this tab, analysis is plain JavaScript, and the
+        export is generated locally. You can disconnect from the internet after the page loads
+        and everything still works.</p>
+    </details>
+    <details>
+      <summary>Is RMS the same as LUFS?</summary>
+      <p>No, and loudpeek does not pretend otherwise. LUFS is a perceptual standard with frequency
+        weighting and gating. RMS is a simpler average — good enough to spot "too quiet" or
+        "clipping", not a broadcast loudness meter.</p>
+    </details>
+    <details>
+      <summary>Why does the export come out as WAV?</summary>
+      <p>Because WAV needs no encoder library, so the tool stays dependency-free and the export is
+        lossless. Convert it to MP3 afterwards if you need a small file.</p>
+    </details>
+    <details>
+      <summary>A very long file feels slow. Why?</summary>
+      <p>The whole file is decoded into memory and scanned sample by sample. A few minutes is
+        instant; an hour-long podcast will take a moment and use real RAM. That is the trade-off
+        of doing it locally.</p>
+    </details>
+  </section>
+</main>
+
+<footer>
+  <span>loudpeek — built by Krrish</span>
+  <span>
+    <a href="https://github.com/codewithkrrish/loudpeek">Source on GitHub</a> ·
+    <a href="https://www.instagram.com/espreesio">@espreesio</a>
+  </span>
+</footer>
+
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
